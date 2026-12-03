@@ -1,0 +1,47 @@
+{
+  "platform_version": "1.0.4",
+  "product_name": "BarrioFarma Platform",
+  "description": "Train 0.0.20. App 0.0.20, pagosbf 0.1.3, Frappe v16.54.0, ERPNext v16.53.0. Corrige la semilla de 0.0.19: el plan de Chile no tiene grupo Duties and Taxes, setup_taxes_and_charges lanza IndexError, y Sala de Ventas exige cuenta de inventario que el plan no mapea. 1.0.3.json permanece en 0.0.19. No cierra la boleta SII de produccion ni el go-live. El POS Profile lo crea Informatica en Desk.",
+  "status": "pending_uat_smoke",
+  "cut_date": "2026-12-03",
+  "go_live_checklist": "https://github.com/barriofarmacl/whiteboard/issues/71",
+  "prod_infra_issue": "https://github.com/barriofarmacl/whiteboard/issues/72",
+  "sii_boleta_issue": "https://github.com/barriofarmacl/whiteboard/issues/69",
+  "release_train": {
+    "uat": "0.0.20-uat-v16",
+    "prod": "0.0.20-prod-v16"
+  },
+  "components": {
+    "frappe": {
+      "git_tag": "v16.54.0"
+    },
+    "erpnext": {
+      "branch": "v16.53.0"
+    },
+    "barriofarma_app": {
+      "version": "0.0.20",
+      "git_tag": "v0.0.20",
+      "repository": "https://github.com/barriofarmacl/barriofarma_app.git"
+    },
+    "pagosbf": {
+      "version": "0.1.3",
+      "git_tag": "v0.1.3",
+      "repository": "https://github.com/barriofarmacl/pagosbf.git"
+    }
+  },
+  "images": {
+    "uat": "gcr.io/barriofarma-uat-cl/bf-app-uat:0.0.20-uat-v16",
+    "prod": "gcr.io/barriofarmadigital/bf-app-prod:0.0.20-prod-v16"
+  },
+  "manifests": {
+    "uat": "apps-uat-v16.json",
+    "prod": "apps-prod-v16.json"
+  },
+  "build": {
+    "BOM_JSON": "platform-releases/1.0.4.json",
+    "FRAPPE_BRANCH": "v16.54.0",
+    "PYTHON_VERSION": "3.14.0",
+    "NODE_VERSION": "24.12.0",
+    "note": "FRAPPE_BRANCH=v16.54.0 no coincide con el patron version-16* de rebuild-and-push-uat.sh. Sin PYTHON_VERSION y NODE_VERSION el build usa Python 3.11.6 y Node 20.19.2."
+  }
+}
