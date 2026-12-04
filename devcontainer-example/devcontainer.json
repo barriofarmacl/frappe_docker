@@ -1,6 +1,6 @@
 {
   "name": "Frappe Bench",
-  "forwardPorts": [8000, 9000, 6787, 6379, 7687, 3000],
+  "forwardPorts": [8000, 9000, 6787],
   "remoteUser": "frappe",
   "postCreateCommand": "bash /workspace/.devcontainer/post-create.sh",
   "remoteEnv": {
