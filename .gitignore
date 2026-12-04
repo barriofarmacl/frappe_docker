@@ -45,6 +45,7 @@ development/.cursor/docs/meetings/
 
 # VS Code devcontainer
 .devcontainer
+devcontainer-example/engram-cloud.env
 *.code-workspace
 
 # Python

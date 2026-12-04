@@ -1,46 +1,55 @@
 #!/usr/bin/env bash
-# Engram CLI for the devcontainer. SQLite lives on the named volume engram-data.
-# Cloud replication is opt-in via ENGRAM_CLOUD_* (see devcontainer-example/engram-cloud.env.example).
-# JSON backup import is manual (scripts/restore-engram-backup.sh); default ENGRAM_RESTORE=never.
+# Engram CLI for the devcontainer. The SQLite lives on the named volume
+# engram-data, mounted at /home/frappe/.engram. Cloud sync is opt-in.
 set -euo pipefail
 
 ENGRAM_DATA_DIR="${ENGRAM_DATA_DIR:-/home/frappe/.engram}"
 ENGRAM_PROJECT="${ENGRAM_PROJECT:-barriofarma}"
 ENGRAM_VERSION="${ENGRAM_VERSION:-3.7.2}"
-# auto: import backup only when DB missing or empty; never: skip; always: force import
-# Shared host mount (devcontainer): default never — set ENGRAM_RESTORE=auto|always only for empty/local DBs.
+# never: do not import the JSON backup (default). always: manual reseed.
+# auto: import only when the DB is missing or empty.
 ENGRAM_RESTORE="${ENGRAM_RESTORE:-never}"
 ENGRAM_BACKUP="${ENGRAM_BACKUP:-/workspace/development/barriofarma-engram-backup.json}"
 ENGRAM_BIN_DIR="${HOME}/.local/bin"
-ENGRAM_MCP_CWD="${ENGRAM_MCP_CWD:-/workspace/development}"
+ENGRAM_MCP_CWD="${ENGRAM_MCP_CWD:-/workspace}"
 CURSOR_MCP_JSON="${CURSOR_MCP_JSON:-${HOME}/.cursor/mcp.json}"
 
 log() {
   printf '[setup-engram] %s\n' "$*"
 }
 
+engram_version_installed() {
+  local bin="$1"
+  local raw
+  raw="$("${bin}" version 2>/dev/null || "${bin}" --version 2>/dev/null || true)"
+  printf '%s\n' "${raw}" | awk '{print $NF; exit}'
+}
+
 install_engram_binary() {
-  if command -v engram >/dev/null 2>&1; then
-    log "engram already installed: $(command -v engram)"
-    return 0
+  local bin="${ENGRAM_BIN_DIR}/engram"
+  mkdir -p "${ENGRAM_BIN_DIR}"
+  if [ -x "${bin}" ]; then
+    local current
+    current="$(engram_version_installed "${bin}")"
+    if [ "${current}" = "${ENGRAM_VERSION}" ]; then
+      log "engram ${ENGRAM_VERSION} already installed: ${bin}"
+      return 0
+    fi
+    log "replacing engram ${current:-unknown} with v${ENGRAM_VERSION}"
+  else
+    log "installing engram v${ENGRAM_VERSION} to ${ENGRAM_BIN_DIR}"
   fi
 
-  log "installing engram v${ENGRAM_VERSION} to ${ENGRAM_BIN_DIR}"
-  mkdir -p "${ENGRAM_BIN_DIR}"
   tmp_dir="$(mktemp -d)"
   trap 'rm -rf "${tmp_dir}"' RETURN
 
-  case "$(uname -m)" in
-    arm64|aarch64) engram_arch="arm64" ;;
-    *) engram_arch="amd64" ;;
-  esac
-
   curl -fsSL \
-    "https://github.com/Gentleman-Programming/engram/releases/download/v${ENGRAM_VERSION}/engram_${ENGRAM_VERSION}_linux_${engram_arch}.tar.gz" \
+    "https://github.com/Gentleman-Programming/engram/releases/download/v${ENGRAM_VERSION}/engram_${ENGRAM_VERSION}_linux_amd64.tar.gz" \
     | tar xz -C "${tmp_dir}" engram
 
-  install -m 0755 "${tmp_dir}/engram" "${ENGRAM_BIN_DIR}/engram"
-  log "installed $(engram --version 2>/dev/null || "${ENGRAM_BIN_DIR}/engram" --version 2>/dev/null || echo engram)"
+  install -m 0755 "${tmp_dir}/engram" "${bin}"
+  trap - RETURN
+  log "installed $(engram_version_installed "${bin}")"
 }
 
 ensure_path() {
@@ -108,19 +117,21 @@ write_cursor_mcp_config() {
 
   local cloud_env=""
   if [ -n "${ENGRAM_CLOUD_SERVER:-}" ]; then
-    cloud_env="${cloud_env}
-        \"ENGRAM_CLOUD_SERVER\": \"${ENGRAM_CLOUD_SERVER}\","
+    cloud_env+=$'\n        "ENGRAM_CLOUD_SERVER": "'"${ENGRAM_CLOUD_SERVER}"'",'
   fi
   if [ -n "${ENGRAM_CLOUD_TOKEN:-}" ]; then
-    cloud_env="${cloud_env}
-        \"ENGRAM_CLOUD_TOKEN\": \"${ENGRAM_CLOUD_TOKEN}\","
+    cloud_env+=$'\n        "ENGRAM_CLOUD_TOKEN": "'"${ENGRAM_CLOUD_TOKEN}"'",'
   fi
-  if [ "${ENGRAM_CLOUD_AUTOSYNC:-}" = "1" ]; then
-    cloud_env="${cloud_env}
-        \"ENGRAM_CLOUD_AUTOSYNC\": \"1\","
+  if [ -n "${ENGRAM_CLOUD_AUTOSYNC:-}" ]; then
+    cloud_env+=$'\n        "ENGRAM_CLOUD_AUTOSYNC": "'"${ENGRAM_CLOUD_AUTOSYNC}"'",'
   fi
 
-  log "writing Cursor MCP config: ${CURSOR_MCP_JSON}"
+  if [ -n "${ENGRAM_CLOUD_SERVER:-}" ]; then
+    log "writing Cursor MCP config with cloud server set; token is not logged"
+  else
+    log "writing Cursor MCP config without cloud server"
+  fi
+  log "Cursor MCP path: ${CURSOR_MCP_JSON}"
   cat > "${CURSOR_MCP_JSON}" <<EOF
 {
   "mcpServers": {
@@ -149,7 +160,11 @@ main() {
 
   log "ENGRAM_DATA_DIR=${ENGRAM_DATA_DIR}"
   log "ENGRAM_PROJECT=${ENGRAM_PROJECT}"
-  log "Container SQLite is independent from the host. Share memory with Engram Cloud, not a bind mount."
+  if [ -n "${ENGRAM_CLOUD_SERVER:-}" ]; then
+    log "ENGRAM_CLOUD_SERVER is set"
+  else
+    log "ENGRAM_CLOUD_SERVER unset; local SQLite only"
+  fi
 
   write_cursor_mcp_config
   import_backup_if_needed

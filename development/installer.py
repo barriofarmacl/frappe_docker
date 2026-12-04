@@ -152,30 +152,37 @@ def init_bench_if_not_exist(args):
                 cwd=os.path.join(os.getcwd(), args.bench_name),
             )
 
-        cprint("Set redis_cache to redis://redis-cache:6379", level=3)
+        # Configurar Redis con timeouts para evitar desconexiones de workers
+        # socket_timeout=500 debe ser mayor que dequeue_timeout (405s) del worker RQ
+        # Ver: docs/redis-timeout-frappe-workers.md
+        redis_cache_url = "redis://redis-cache:6379?socket_timeout=500&socket_connect_timeout=10&socket_keepalive=1"
+        redis_queue_url = "redis://redis-queue:6379?socket_timeout=500&socket_connect_timeout=10&socket_keepalive=1"
+        redis_socketio_url = "redis://redis-queue:6379?socket_timeout=500&socket_connect_timeout=10&socket_keepalive=1"
+        
+        cprint("Set redis_cache with timeouts", level=3)
         subprocess.call(
             [
                 "bench",
                 "set-config",
                 "-g",
                 "redis_cache",
-                "redis://redis-cache:6379",
+                redis_cache_url,
             ],
             cwd=os.getcwd() + "/" + args.bench_name,
         )
-        cprint("Set redis_queue to redis://redis-queue:6379", level=3)
+        cprint("Set redis_queue with timeouts", level=3)
         subprocess.call(
             [
                 "bench",
                 "set-config",
                 "-g",
                 "redis_queue",
-                "redis://redis-queue:6379",
+                redis_queue_url,
             ],
             cwd=os.getcwd() + "/" + args.bench_name,
         )
         cprint(
-            "Set redis_socketio to redis://redis-queue:6379 for backward compatibility",  # noqa: E501
+            "Set redis_socketio with timeouts for backward compatibility",  # noqa: E501
             level=3,
         )
         subprocess.call(
@@ -184,7 +191,7 @@ def init_bench_if_not_exist(args):
                 "set-config",
                 "-g",
                 "redis_socketio",
-                "redis://redis-queue:6379",
+                redis_socketio_url,
             ],
             cwd=os.getcwd() + "/" + args.bench_name,
         )
@@ -211,7 +218,7 @@ def create_site_in_bench(args):
             f"--db-host=mariadb",  # Should match the compose service name
             f"--db-type={args.db_type}",  # Add the selected database type
             f"--mariadb-user-host-login-scope=%",
-            f"--db-root-password=123",  # Replace with your MariaDB password
+            f"--db-root-password=bfdb123",  # Replace with your MariaDB password
             f"--admin-password={args.admin_password}",
         ]
     else:
@@ -223,10 +230,10 @@ def create_site_in_bench(args):
         new_site_cmd = [
             "bench",
             "new-site",
-            f"--db-root-username=root",
+            f"--db-root-username=postgres",
             f"--db-host=postgresql",  # Should match the compose service name
             f"--db-type={args.db_type}",  # Add the selected database type
-            f"--db-root-password=123",  # Replace with your PostgreSQL password
+            f"--db-root-password=bfdb123",  # Replace with your PostgreSQL password
             f"--admin-password={args.admin_password}",
         ]
     apps = os.listdir(f"{os.getcwd()}/{args.bench_name}/apps")

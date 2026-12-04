@@ -97,8 +97,10 @@ USER frappe
 WORKDIR /home/frappe
 
 # Install Python via pyenv
+# v15 default: PYTHON_VERSION (3.11). v16 bench: PYTHON_VERSION_V16 (3.14) via installer -p / PYENV_VERSION.
 ENV PYTHON_VERSION_V14=3.10.13
 ENV PYTHON_VERSION=3.11.6
+ENV PYTHON_VERSION_V16=3.14.0
 ENV PYENV_ROOT=/home/frappe/.pyenv
 ENV PATH=$PYENV_ROOT/shims:$PYENV_ROOT/bin:$PATH
 
@@ -106,9 +108,11 @@ ENV PATH=$PYENV_ROOT/shims:$PYENV_ROOT/bin:$PATH
 RUN git clone --depth 1 https://github.com/pyenv/pyenv.git .pyenv \
     && pyenv install $PYTHON_VERSION_V14 \
     && pyenv install $PYTHON_VERSION \
+    && pyenv install $PYTHON_VERSION_V16 \
     && PYENV_VERSION=$PYTHON_VERSION_V14 pip install --no-cache-dir virtualenv \
     && PYENV_VERSION=$PYTHON_VERSION pip install --no-cache-dir virtualenv \
-    && pyenv global $PYTHON_VERSION $PYTHON_VERSION_v14 \
+    && PYENV_VERSION=$PYTHON_VERSION_V16 pip install --no-cache-dir virtualenv \
+    && pyenv global $PYTHON_VERSION $PYTHON_VERSION_V14 \
     && sed -Ei -e '/^([^#]|$)/ {a export PYENV_ROOT="/home/frappe/.pyenv" a export PATH="$PYENV_ROOT/bin:$PATH" a ' -e ':a' -e '$!{n;ba};}' ~/.profile \
     && echo 'eval "$(pyenv init --path)"' >>~/.profile \
     && echo 'eval "$(pyenv init -)"' >>~/.bashrc
@@ -124,8 +128,10 @@ RUN git clone ${GIT_REPO} --depth 1 -b ${GIT_BRANCH} .bench \
     && echo "export BENCH_DEVELOPER=1" >>/home/frappe/.bashrc
 
 # Install Node via nvm
+# v15 default: NODE_VERSION (20). v16 bench: NODE_VERSION_24 via installer -n / nvm use.
 ENV NODE_VERSION_14=16.20.2
 ENV NODE_VERSION=20.19.2
+ENV NODE_VERSION_24=24.12.0
 ENV NVM_DIR=/home/frappe/.nvm
 ENV PATH=${NVM_DIR}/versions/node/v${NODE_VERSION}/bin/:${PATH}
 
@@ -137,7 +143,11 @@ RUN wget -qO- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.5/install.sh | 
     && nvm install ${NODE_VERSION} \
     && nvm use v${NODE_VERSION} \
     && npm install -g yarn \
+    && nvm install ${NODE_VERSION_24} \
+    && nvm use v${NODE_VERSION_24} \
+    && npm install -g yarn \
     && nvm alias default v${NODE_VERSION} \
+    && nvm use default \
     && rm -rf ${NVM_DIR}/.cache \
     && echo 'export NVM_DIR="/home/frappe/.nvm"' >>~/.bashrc \
     && echo '[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm' >> ~/.bashrc \
@@ -154,9 +164,16 @@ FROM bench AS bench-test
 RUN node --version \
     && npm --version \
     && yarn --version \
+    && python --version \
     && bench --help
 
 RUN bash -c "node --version" \
     && bash -c "npm --version" \
     && bash -c "yarn --version" \
     && bash -c "bench --help"
+
+# v16 runtimes installed but not default (whiteboard #62)
+RUN pyenv versions | grep -F "${PYTHON_VERSION_V16}" \
+    && PYENV_VERSION=${PYTHON_VERSION_V16} python --version
+
+RUN bash -lc "nvm use v${NODE_VERSION_24} && node --version"

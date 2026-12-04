@@ -58,6 +58,36 @@ bench --site "${SITE_NAME}" set-config nginx_port 8080
 bench --site "${SITE_NAME}" set-config socketio_port "${SITE_SOCKETIO_PORT}"
 bench --site "${SITE_NAME}" set-config socketio_host "${SITE_HOSTNAME}"
 bench --site "${SITE_NAME}" set-config use_ssl "${SITE_USE_SSL}"
+
+# Close the desk wizard without ERPNext setup_complete(). That call seeds Company,
+# the standard chart of accounts, fiscal year and sample price lists.
+echo "Closing setup wizard without seeding company or fixtures"
+mkdir -p /home/frappe/logs /home/frappe/frappe-bench/logs "/home/frappe/frappe-bench/sites/${SITE_NAME}/logs"
+(
+  cd /home/frappe/frappe-bench/sites
+  /home/frappe/frappe-bench/env/bin/python - "${SITE_NAME}" <<'PY'
+import sys
+
+import frappe
+
+site = sys.argv[1]
+frappe.init(site=site, sites_path=".")
+frappe.connect()
+frappe.db.sql("UPDATE `tabInstalled Application` SET is_setup_complete = 1")
+frappe.db.set_single_value("System Settings", "setup_complete", 1)
+home = frappe.db.get_default("desktop:home_page")
+if home in (None, "", "setup-wizard"):
+    frappe.db.set_default("desktop:home_page", "workspace")
+frappe.db.commit()
+rows = frappe.db.sql(
+    "SELECT app_name, is_setup_complete FROM `tabInstalled Application` ORDER BY app_name",
+    as_dict=True,
+)
+print("setup_wizard_closed", rows, "home", frappe.db.get_default("desktop:home_page"))
+frappe.destroy()
+PY
+)
+
 bench --site "${SITE_NAME}" clear-cache
 
 echo "Site ${SITE_NAME} configured successfully"

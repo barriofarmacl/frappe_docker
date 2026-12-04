@@ -2,23 +2,44 @@
 # ============================================================================
 # Script para Reconstruir y Subir Imagen Docker UAT a GCR
 # ============================================================================
-# Reconstruye la imagen bf-app-uat y la sube a Google Container Registry
-# Usa apps-uat.json (refs congeladas). Override: FRAPPE_BRANCH, APPS_JSON.
+# Reconstruye la imagen bf-app-uat y la sube a Google Container Registry.
+# Default v16: apps-uat-v16.json. Override: FRAPPE_BRANCH, APPS_JSON, SKIP_CAPA2_GATE=1.
+# Wrapper: ./scripts/rebuild-and-push-uat-v16.sh 0.0.16-uat-v16
 # ============================================================================
 
-set -e
-
-PROJECT_ID="barriofarma-uat-cl"
-IMAGE_NAME="${IMAGE_NAME_OVERRIDE:-bf-app-uat}"
-IMAGE_TAG="${1:-0.0.4-uat}"
-REGISTRY="gcr.io"
-FULL_IMAGE_NAME="${REGISTRY}/${PROJECT_ID}/${IMAGE_NAME}:${IMAGE_TAG}"
-LOCAL_IMAGE_NAME="${IMAGE_NAME}:${IMAGE_TAG}"
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+
+PROJECT_ID="${PROJECT_ID_OVERRIDE:-barriofarma-uat-cl}"
+IMAGE_NAME="${IMAGE_NAME_OVERRIDE:-bf-app-uat}"
+IMAGE_TAG="${1:-}"
+REGISTRY="gcr.io"
+
+if [[ -z "$IMAGE_TAG" ]]; then
+  echo "ERROR: falta tag de imagen. Ejemplo: $0 0.0.16-uat-v16" >&2
+  echo "       Wrapper v16: ${SCRIPT_DIR}/rebuild-and-push-uat-v16.sh 0.0.16-uat-v16" >&2
+  exit 1
+fi
+
+FULL_IMAGE_NAME="${REGISTRY}/${PROJECT_ID}/${IMAGE_NAME}:${IMAGE_TAG}"
+LOCAL_IMAGE_NAME="${IMAGE_NAME}:${IMAGE_TAG}"
+
 CONTAINERFILE="${ROOT_DIR}/images/barriofarma/dev/Containerfile"
-APPS_JSON="${APPS_JSON:-${ROOT_DIR}/apps-uat.json}"
+APPS_JSON="${APPS_JSON:-${ROOT_DIR}/apps-uat-v16.json}"
+
+if [[ "${SKIP_CAPA2_GATE:-0}" != "1" && "$IMAGE_TAG" == *-v16 ]]; then
+  GATE_ENV="uat"
+  if [[ "$IMAGE_TAG" == *-prod-v16 ]]; then
+    GATE_ENV="prod"
+  fi
+  echo "================================================================"
+  echo "  Gate Capa 2"
+  echo "================================================================"
+  "${SCRIPT_DIR}/check-capa2-gate.sh" --env "$GATE_ENV" --image-tag "$IMAGE_TAG"
+  echo ""
+fi
 
 if [ -z "${FRAPPE_BRANCH:-}" ]; then
   if grep -q '"branch"[[:space:]]*:[[:space:]]*"version-16"' "$APPS_JSON" 2>/dev/null; then
@@ -56,8 +77,8 @@ if [ ! -f "$CONTAINERFILE" ]; then
 fi
 
 if [ ! -f "$APPS_JSON" ]; then
-  echo "ERROR: No se encontro apps-uat.json en: $APPS_JSON"
-  echo "NOTA: Este archivo debe existir con las refs congeladas para UAT."
+  echo "ERROR: No se encontro el manifest de apps: $APPS_JSON"
+  echo "NOTA: El default v16 es apps-uat-v16.json (refs congeladas)."
   exit 1
 fi
 
@@ -65,14 +86,14 @@ cd "$ROOT_DIR"
 
 # Preparar APPS_JSON_BASE64
 echo "================================================================"
-echo "  Preparando APPS_JSON_BASE64 desde apps-uat.json..."
+echo "  Preparando APPS_JSON_BASE64 desde ${APPS_JSON}..."
 echo "================================================================"
 APPS_JSON_BASE64=$(base64 -w 0 "$APPS_JSON" 2>/dev/null || base64 "$APPS_JSON" | tr -d '\n')
 if [ -z "$APPS_JSON_BASE64" ]; then
-  echo "ERROR: No se pudo codificar apps-uat.json en base64"
+  echo "ERROR: No se pudo codificar ${APPS_JSON} en base64"
   exit 1
 fi
-echo "OK: apps-uat.json codificado en base64"
+echo "OK: manifest codificado en base64"
 echo ""
 
 # Paso 1: Construir la imagen
