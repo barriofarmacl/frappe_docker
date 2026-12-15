@@ -1,0 +1,40 @@
+{
+  "platform_version": "1.0.6",
+  "product_name": "BarrioFarma Platform",
+  "description": "Candidato exclusivo de UAT. Corrige la moneda global en sitios Barriofarma sin wizard. No incluye bf_reparto ni promueve a producción.",
+  "status": "building",
+  "cut_date": "2026-12-15",
+  "release_train": {
+    "uat": "0.0.22-uat-v16"
+  },
+  "components": {
+    "frappe": {
+      "git_tag": "v16.54.0"
+    },
+    "erpnext": {
+      "branch": "v16.53.0"
+    },
+    "barriofarma_app": {
+      "version": "0.0.22",
+      "git_tag": "v0.0.22",
+      "repository": "https://github.com/barriofarmacl/barriofarma_app.git"
+    },
+    "pagosbf": {
+      "version": "0.1.3",
+      "git_tag": "v0.1.3",
+      "repository": "https://github.com/barriofarmacl/pagosbf.git"
+    }
+  },
+  "images": {
+    "uat": "gcr.io/barriofarma-uat-cl/bf-app-uat:0.0.22-uat-v16"
+  },
+  "manifests": {
+    "uat": "apps-uat-v16.json"
+  },
+  "build": {
+    "BOM_JSON": "platform-releases/1.0.6.json",
+    "FRAPPE_BRANCH": "v16.54.0",
+    "PYTHON_VERSION": "3.14.0",
+    "NODE_VERSION": "24.12.0"
+  }
+}

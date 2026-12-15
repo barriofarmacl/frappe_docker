@@ -29,5 +29,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Assert BOM == manifest == image tag suffix
-        run: ./scripts/check-capa2-gate.sh --from-bom
+      - name: Validate UAT against its candidate BOM
+        env:
+          BOM_JSON: platform-releases/1.0.6.json
+        run: bash scripts/check-capa2-gate.sh --env uat --image-tag 0.0.22-uat-v16
+
+      - name: Validate production against its unchanged BOM
+        env:
+          BOM_JSON: platform-releases/1.0.4.json
+        run: bash scripts/check-capa2-gate.sh --env prod --image-tag 0.0.20-prod-v16
